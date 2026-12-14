@@ -22,7 +22,6 @@ classifiers = [
 
 dependencies = [
     "numpy",
-    "orjson",
     "tqdm"
 ]
 

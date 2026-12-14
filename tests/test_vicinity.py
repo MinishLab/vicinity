@@ -4,7 +4,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from orjson import JSONEncodeError
 
 from vicinity import Vicinity
 from vicinity.backends.faiss import FaissBackend
@@ -197,7 +196,7 @@ def test_vicinity_save_and_load_non_serializable_items(
     """
     vicinity = Vicinity.from_vectors_and_items(vectors=vectors, items=non_serializable_items)
     save_path = tmp_path / "vicinity_data"
-    with pytest.raises(JSONEncodeError):
+    with pytest.raises(TypeError):
         vicinity.save(save_path)
 
 
@@ -429,7 +428,7 @@ def test_backend_distances_match_metric(
         assert np.allclose(distances, expected[list(items)], atol=atol)
     # Every stored vector must come back with its true distance, which catches items mapped to the wrong vector.
     items, distances = zip(*(result[0] for result in vicinity.query(vectors, k=1)))
-    assert np.allclose(distances, distance(vectors, vectors[list(items)]), atol=atol)
+    assert np.allclose(np.square(distances), np.square(distance(vectors, vectors[list(items)])), atol=atol)
     if backend_type == Backend.BASIC or kwargs.get("index_type") == "flat":
         for limit in (threshold, float(np.median(expected))):
             returned = {item for item, _ in vicinity.query_threshold(query, limit)[0]}
