@@ -4,7 +4,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from orjson import JSONEncodeError
 
 from vicinity import Vicinity
 from vicinity.backends.faiss import FaissBackend
@@ -197,7 +196,7 @@ def test_vicinity_save_and_load_non_serializable_items(
     """
     vicinity = Vicinity.from_vectors_and_items(vectors=vectors, items=non_serializable_items)
     save_path = tmp_path / "vicinity_data"
-    with pytest.raises(JSONEncodeError):
+    with pytest.raises(TypeError):
         vicinity.save(save_path)
 
 
