@@ -472,3 +472,27 @@ def test_faiss_lsh_returns_hamming_distances(vectors: np.ndarray, query_vector: 
     assert isinstance(vicinity.backend, FaissBackend)
     hamming, _ = vicinity.backend.index.search(normalize(query_vector)[None], 10)
     assert [distance for _, distance in vicinity.query(query_vector, k=10)[0]] == hamming[0].tolist()
+
+
+@pytest.mark.parametrize("metric", ["cosine", "euclidean"])
+@pytest.mark.parametrize(
+    "backend_type,kwargs",
+    [
+        (Backend.BASIC, {}),
+        (Backend.HNSW, {}),
+        (Backend.PYNNDESCENT, {}),
+        (Backend.VOYAGER, {}),
+        (Backend.FAISS, {"index_type": "flat"}),
+    ],
+)
+def test_query_k_larger_than_index(backend_type: Backend, kwargs: dict, metric: str) -> None:
+    """Asking for more neighbours than the index holds returns every item once, without padding."""
+    vectors = np.random.default_rng(0).random((5, 8))
+    vicinity = Vicinity.from_vectors_and_items(
+        vectors, list(range(len(vectors))), backend_type=backend_type, metric=metric, **kwargs
+    )
+    items = [item for item, _ in vicinity.query(vectors[0], k=10)[0]]
+    assert sorted(items) == list(range(len(vectors)))
+    # Cosine distances go up to 2 and Euclidean distances here stay below 3, so every item is within the threshold.
+    items = [item for item, _ in vicinity.query_threshold(vectors[0], threshold=3.0, max_k=10)[0]]
+    assert sorted(items) == list(range(len(vectors)))

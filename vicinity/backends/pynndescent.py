@@ -70,6 +70,8 @@ class PyNNDescentBackend(AbstractBackend[PyNNDescentArgs]):
         """Batched approximate nearest neighbors search."""
         if self.arguments.metric == Metric.COSINE:
             vectors = normalize_or_copy(vectors)
+        # PyNNDescent pads the results with index 0 when asked for more neighbours than the index holds.
+        k = min(k, len(self))
         indices, distances = self.index.query(vectors, k=k)
         return list(zip(indices, distances))
 
@@ -85,7 +87,7 @@ class PyNNDescentBackend(AbstractBackend[PyNNDescentArgs]):
         """Find neighbors within a distance threshold."""
         if self.arguments.metric == Metric.COSINE:
             vectors = normalize_or_copy(vectors)
-        indices, distances = self.index.query(vectors, k=max_k)
+        indices, distances = self.index.query(vectors, k=min(max_k, len(self)))
         out: QueryResult = []
         for idx, dist in zip(indices, distances):
             mask = dist < threshold
