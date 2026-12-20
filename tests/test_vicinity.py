@@ -472,3 +472,26 @@ def test_faiss_lsh_returns_hamming_distances(vectors: np.ndarray, query_vector: 
     assert isinstance(vicinity.backend, FaissBackend)
     hamming, _ = vicinity.backend.index.search(normalize(query_vector)[None], 10)
     assert [distance for _, distance in vicinity.query(query_vector, k=10)[0]] == hamming[0].tolist()
+
+
+def test_get_vector_by_index_accepts_generator() -> None:
+    """Test that get_vector_by_index does not exhaust single-pass iterables during bounds validation."""
+    vectors = np.array([[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]], dtype=np.float32)
+    vicinity = Vicinity.from_vectors_and_items(vectors, ["a", "b", "c"], store_vectors=True)
+
+    result = vicinity.get_vector_by_index(i for i in [0, 2])
+    assert result.shape == (2, 2)
+    assert np.allclose(result, vectors[[0, 2]])
+
+
+def test_cosine_basic_backend_vectors_setter_normalizes() -> None:
+    """Test that reassigning vectors on CosineBasicBackend normalizes the new vectors."""
+    initial = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float32)
+    vicinity = Vicinity.from_vectors_and_items(initial, ["a", "b"], backend_type=Backend.BASIC, metric="cosine")
+    vicinity.backend.vectors = np.array([[3.0, 4.0], [0.0, 5.0]], dtype=np.float32)
+
+    results = vicinity.backend.query(np.array([[3.0, 4.0]], dtype=np.float32), k=2)
+    indices, distances = results[0]
+    assert indices[0] == 0
+    assert distances[0] == pytest.approx(0.0, abs=1e-6)
+    assert distances[1] == pytest.approx(0.2, abs=1e-6)
