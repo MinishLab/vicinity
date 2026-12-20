@@ -215,6 +215,10 @@ class CosineBasicBackend(BasicBackend):
         super().__init__(vectors=vectors, arguments=arguments)
         self._vectors = normalize_or_copy(self._vectors)
 
+    def _update_precomputed_data(self) -> None:
+        """Re-normalize stored vectors when the vector array is replaced."""
+        self._vectors = normalize_or_copy(self._vectors)
+
     def _dist(self, x: npt.NDArray) -> npt.NDArray:
         """Compute cosine distance."""
         x_norm = normalize(x)
