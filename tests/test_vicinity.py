@@ -248,6 +248,30 @@ def test_vicinity_delete_nonexistent(vicinity_instance: Vicinity) -> None:
         vicinity_instance.delete(["item10002"])
 
 
+def test_rejected_insert_keeps_items_aligned(
+    vicinity_with_basic_backend_and_store: Vicinity, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vicinity = vicinity_with_basic_backend_and_store
+    assert vicinity.vector_store is not None
+    before = vicinity.items.copy()
+    vectors = np.ones((1, vicinity.dim), dtype=np.float32)
+
+    def reject_insert(vectors: np.ndarray) -> None:
+        raise NotImplementedError("Insertion is not supported")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(vicinity.backend, "insert", reject_insert)
+        with pytest.raises(NotImplementedError):
+            vicinity.insert(["new"], vectors)
+
+    assert vicinity.items == before
+    assert len(vicinity.items) == len(vicinity.backend) == len(vicinity.vector_store)
+
+    vicinity.insert(["new"], vectors)
+    assert vicinity.items == [*before, "new"]
+    assert len(vicinity.items) == len(vicinity.backend) == len(vicinity.vector_store)
+
+
 def test_vicinity_insert_with_store(vicinity_with_basic_backend_and_store: Vicinity) -> None:
     """
     Test that Vicinity.insert raises ValueError when trying to insert vectors into a Vicinity instance with stored vectors.
