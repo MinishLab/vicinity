@@ -249,8 +249,8 @@ class Vicinity(Generic[T]):
         if vectors.shape[1] != self.dim:
             raise ValueError("The inserted vectors must have the same dimension as the backend.")
 
-        self.items.extend(tokens)
         self.backend.insert(vectors)
+        self.items.extend(tokens)
         if self.vector_store is not None:
             self.vector_store.insert(vectors)
 
