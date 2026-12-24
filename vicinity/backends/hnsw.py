@@ -103,6 +103,10 @@ class HNSWBackend(AbstractBackend[HNSWArgs]):
 
     def insert(self, vectors: npt.NDArray) -> None:
         """Insert vectors into the backend."""
+        # hnswlib does not grow the index on its own, and it is created with room for the initial vectors only.
+        required = len(self) + len(vectors)
+        if required > self.index.get_max_elements():
+            self.index.resize_index(required)
         self.index.add_items(vectors)
 
     def delete(self, indices: list[int]) -> None:

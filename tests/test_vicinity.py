@@ -90,8 +90,8 @@ def test_vicinity_insert(vicinity_instance: Vicinity, query_vector: np.ndarray) 
     :param vicinity_instance: A Vicinity instance.
     :param query_vector: A query vector.
     """
-    if vicinity_instance.backend.backend_type in {Backend.HNSW, Backend.ANNOY, Backend.PYNNDESCENT}:
-        # Skip insert for HNSW or Annoy backends.
+    if vicinity_instance.backend.backend_type in {Backend.ANNOY, Backend.PYNNDESCENT}:
+        # Skip insert for Annoy and PyNNDescent backends.
         return
     new_item = ["item10001"]
     new_vector = query_vector
