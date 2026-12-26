@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from vicinity import Vicinity
+from vicinity.backends.basic import BasicBackend
 from vicinity.backends.faiss import FaissBackend
 from vicinity.datatypes import Backend
 from vicinity.utils import Metric, normalize
@@ -386,6 +387,48 @@ def test_vicinity_usearch_binary_metrics(tmp_path: Path, metric: str) -> None:
 
     with pytest.raises(ValueError, match="bit-packed"):
         Vicinity.from_vectors_and_items(bits.astype(np.float32), items, backend_type=Backend.USEARCH, metric=metric)
+
+
+@pytest.mark.parametrize(
+    "index_dtype,query_dtype,value",
+    [
+        (np.int8, np.int8, 16),
+        (np.int16, np.int16, 30_000),
+        (np.int32, np.int32, 2**27),
+        (np.uint8, np.float32, 16),
+        (np.float16, np.float16, 300),
+        (np.float32, np.float16, 300),
+    ],
+)
+def test_basic_euclidean_low_precision_inputs(index_dtype: type, query_dtype: type, value: int) -> None:
+    """Both the indexed and query vectors must be widened before squaring or multiplying."""
+    vectors: np.ndarray = np.array([[value, 0], [1, 0]], dtype=index_dtype)
+    queries: np.ndarray = np.array([[0, 0], [value - 1, 0]], dtype=query_dtype)
+    with np.errstate(over="raise", invalid="raise"):
+        index = Vicinity.from_vectors_and_items(vectors, ["far", "near"], metric="euclidean")
+        assert index.query(queries, k=2) == [
+            [("near", 1.0), ("far", value)],
+            [("far", 1.0), ("near", value - 2)],
+        ]
+        assert index.query_threshold(queries, threshold=1) == [[("near", 1.0)], [("far", 1.0)]]
+
+
+def test_basic_euclidean_refreshes_norms_without_changing_storage(tmp_path: Path) -> None:
+    """Changes to the index refresh the norms and keep the original vector dtype."""
+    backend = BasicBackend.from_vectors(np.array([[1]], dtype=np.int8), metric="euclidean")
+    backend.insert(np.array([[16]], dtype=np.int8))
+    zero = np.zeros((1, 1), dtype=np.int8)
+    np.testing.assert_array_equal(backend.query(zero, k=2)[0][1], [1, 16])
+    backend.delete([0])
+    np.testing.assert_array_equal(backend.query(zero, k=1)[0][1], [16])
+    assert backend.vectors.dtype == np.int8
+
+    backend.vectors = np.array([[300]], dtype=np.float16)
+    np.testing.assert_array_equal(backend.query(zero, k=1)[0][1], [300])
+    backend.save(tmp_path)
+    restored = BasicBackend.load(tmp_path)
+    assert restored.vectors.dtype == np.float16
+    np.testing.assert_array_equal(restored.query(zero, k=1)[0][1], [300])
 
 
 @pytest.mark.parametrize("metric", ["cosine", "euclidean"])
