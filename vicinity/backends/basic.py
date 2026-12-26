@@ -232,16 +232,32 @@ class EuclideanBasicBackend(BasicBackend):
     def __init__(self, vectors: npt.NDArray, arguments: BasicArgs) -> None:
         """Initialize the Euclidean basic backend."""
         super().__init__(vectors=vectors, arguments=arguments)
-        self.squared_norm_vectors = (self._vectors**2).sum(1)
+        self._update_precomputed_data()
+
+    @staticmethod
+    def _squared_norms(vectors: npt.NDArray) -> npt.NDArray:
+        # Widen before multiplying: a wider sum alone cannot undo overflow
+        # in the squares. einsum avoids a widened copy of the entire index.
+        if vectors.dtype.kind in "biu" and vectors.dtype.itemsize < 8:
+            return np.einsum("ij,ij->i", vectors, vectors, dtype=np.int64)
+        if vectors.dtype.type is np.float16:
+            return np.einsum("ij,ij->i", vectors, vectors, dtype=np.float64)
+        return (vectors**2).sum(1)
 
     def _update_precomputed_data(self) -> None:
         """Update precomputed data for Euclidean distance."""
-        self.squared_norm_vectors = (self._vectors**2).sum(1)
+        self.squared_norm_vectors = self._squared_norms(self._vectors)
 
     def _dist(self, x: npt.NDArray) -> npt.NDArray:
         """Compute Euclidean distance."""
-        x_norm = (x**2).sum(1)
-        dists_squared = (x_norm[:, None] + self.squared_norm_vectors[None, :]) - 2 * (x @ self._vectors.T)
+        x_norm = self._squared_norms(x)
+        dists_squared = x_norm[:, None] + self.squared_norm_vectors[None, :]
+        # The dot products need the same precision as the norms. Keep the
+        # fast matrix multiplication path when neither operand needed widening.
+        if x_norm.dtype != x.dtype or self.squared_norm_vectors.dtype != self._vectors.dtype:
+            dists_squared -= 2 * np.einsum("ik,jk->ij", x, self._vectors, dtype=dists_squared.dtype)
+        else:
+            dists_squared -= 2 * (x @ self._vectors.T)
         # Ensure non-negative distances
         dists_squared = np.clip(dists_squared, 0, None)
         return np.sqrt(dists_squared)
